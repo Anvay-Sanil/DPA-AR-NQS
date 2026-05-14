@@ -1,0 +1,124 @@
+Bootstrap "docker"
+From: nvidia/cuda:12.2.0-devel-ubuntu22.04
+
+%labels
+    Author DPA-AR-NQS Project
+    Version 1.0.0
+    Description Containerized DPA-AR-NQS environment for J1-J2 Heisenberg model
+    CUDA 12.2
+    Python 3.11
+    Framework JAX + Triton + NetKet + Flax
+
+%help
+    ══════════════════════════════════════════════════════════════════
+    DPA-AR-NQS Container Image
+    ══════════════════════════════════════════════════════════════════
+    Solves the 2D J1-J2 frustrated AFM Heisenberg model using
+    Decoupled Phase-Amplitude Autoregressive Neural Quantum States
+    with Triton-accelerated float64 VJP kernels.
+
+    Build:
+        singularity build nqs_image.sif Singularity.def
+
+    Run training:
+        singularity run --nv nqs_image.sif --lattice-size 6
+
+    Run ED validation:
+        singularity exec --nv nqs_image.sif python scripts/validate_vs_ed.py
+
+    Interactive shell:
+        singularity shell --nv nqs_image.sif
+
+    Note: --nv flag is required for GPU passthrough.
+    ══════════════════════════════════════════════════════════════════
+
+%environment
+    # ── JAX / XLA Configuration ──
+    export JAX_ENABLE_X64=True
+    export XLA_PYTHON_CLIENT_PREALLOCATE=false
+    export XLA_FLAGS="--xla_gpu_deterministic_ops=true"
+    export JAX_COMPILATION_CACHE_DIR="/tmp/jax_cache"
+    export TRITON_CACHE_DIR="/tmp/triton_cache"
+
+    # ── CUDA ──
+    export CUDA_HOME=/usr/local/cuda
+    export PATH="${CUDA_HOME}/bin:${PATH}"
+    export LD_LIBRARY_PATH="${CUDA_HOME}/lib64:${LD_LIBRARY_PATH}"
+
+    # ── Python ──
+    export PYTHONDONTWRITEBYTECODE=1
+    export PYTHONUNBUFFERED=1
+
+%post
+    # ── System packages ──
+    apt-get update && apt-get install -y --no-install-recommends \
+        python3.11 \
+        python3.11-dev \
+        python3.11-venv \
+        python3-pip \
+        git \
+        wget \
+        curl \
+        && rm -rf /var/lib/apt/lists/*
+
+    # Make python3.11 the default
+    update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 1
+    update-alternatives --install /usr/bin/python python /usr/bin/python3.11 1
+
+    # Upgrade pip
+    python -m pip install --no-cache-dir --upgrade pip setuptools wheel
+
+    # ── Core ML/Physics stack ──
+    # JAX with CUDA 12 support
+    python -m pip install --no-cache-dir \
+        "jax[cuda12]>=0.4.30" \
+        "jaxlib>=0.4.30"
+
+    # Neural Quantum States framework
+    python -m pip install --no-cache-dir \
+        "netket>=3.12" \
+        "flax>=0.8" \
+        "optax>=0.2"
+
+    # Triton + JAX-Triton bridge (for float64 VJP kernels)
+    python -m pip install --no-cache-dir \
+        "triton>=2.3" \
+        "jax-triton>=0.1"
+
+    # Scientific computing
+    python -m pip install --no-cache-dir \
+        "scipy>=1.12" \
+        "numpy>=1.26" \
+        "matplotlib>=3.8"
+
+    # ── Create workspace directories ──
+    mkdir -p /workspace /tmp/jax_cache /tmp/triton_cache
+
+    # ── Verify installation ──
+    python -c "import jax; print(f'JAX {jax.__version__} installed')"
+    python -c "import netket; print(f'NetKet {netket.__version__} installed')"
+    python -c "import flax; print(f'Flax {flax.__version__} installed')"
+    python -c "import triton; print(f'Triton {triton.__version__} installed')"
+
+%runscript
+    # Default entry point: run the training script
+    cd /workspace
+    exec python main_training.py "$@"
+
+%test
+    # ── Smoke test: verify JAX can see devices ──
+    python -c "
+import jax
+import jax.numpy as jnp
+
+jax.config.update('jax_enable_x64', True)
+
+# Check float64
+x = jnp.array(1.0, dtype=jnp.float64)
+assert x.dtype == jnp.float64, 'float64 not available'
+
+devices = jax.devices()
+print(f'JAX devices: {devices}')
+print(f'float64: OK')
+print(f'Container test: PASSED')
+"

@@ -1,0 +1,58 @@
+# ═══════════════════════════════════════════════════════════════
+#  DPA-AR-NQS .gitignore
+# ═══════════════════════════════════════════════════════════════
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# JAX / XLA compilation caches
+.jax_cache/
+jax_compilations/
+
+# Triton compilation cache
+.triton/
+
+# Training outputs (generated data — not tracked)
+results/
+slurm_logs/
+*.pkl
+*.ckpt
+
+# Checkpoints
+checkpoint_*.pkl
+
+# Plots (PNGs are raster duplicates — regenerate from SVGs)
+docs/gallery/*.png
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Singularity image (built artifact)
+*.sif
+
+# Logs
+*.log
+*.jsonl
